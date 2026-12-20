@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Compartimientos</title>
+<style>
+  :root {
+    --bg: #f4f5f7; --card: #ffffff; --text: #16181d; --muted: #6b7280;
+    --open: #16a34a; --close: #dc2626; --accent: #2563eb; --border: #e5e7eb;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f1115; --card: #1a1d24; --text: #f2f3f5; --muted: #9aa1ad; --border: #2a2f3a; }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: max(16px, env(safe-area-inset-top)) 16px 32px;
+  }
+  main { max-width: 480px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 4px 0 16px; }
+  .status { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--close); flex: none; }
+  .dot.on { background: var(--open); }
+  #statusText { flex: 1; color: var(--muted); font-size: 15px; }
+  button {
+    font: inherit; font-weight: 600; border: 0; border-radius: 14px; cursor: pointer;
+    padding: 16px; color: #fff; transition: opacity .15s, transform .05s;
+  }
+  button:active { transform: scale(.98); }
+  button:disabled { opacity: .4; cursor: default; }
+  #connectBtn { background: var(--accent); padding: 10px 16px; font-size: 15px; }
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 18px;
+    padding: 16px; margin-bottom: 14px;
+  }
+  .card-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 12px; }
+  .card-head h2 { font-size: 18px; margin: 0; }
+  .state { font-size: 14px; color: var(--muted); }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .open { background: var(--open); font-size: 18px; }
+  .close { background: var(--close); font-size: 18px; }
+  .busy { margin-top: 10px; font-size: 14px; color: var(--muted); min-height: 1.2em; }
+  details { margin-top: 18px; color: var(--muted); font-size: 13px; }
+  pre { white-space: pre-wrap; word-break: break-word; max-height: 180px; overflow: auto; margin: 8px 0 0; }
+  .warn { background: #fef3c7; color: #78350f; border-radius: 12px; padding: 12px; font-size: 14px; margin-bottom: 14px; display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Compartimientos</h1>
+
+  <div class="warn" id="noBle">
+    Este navegador no soporta Bluetooth. En iPhone abre esta página con la app <b>Bluefy</b> (App Store).
+    En Android/PC usa Chrome.
+  </div>
+
+  <div class="status">
+    <span class="dot" id="dot"></span>
+    <span id="statusText">Desconectado</span>
+    <button id="connectBtn">Conectar</button>
+  </div>
+
+  <div id="cards"></div>
+
+  <details>
+    <summary>Registro</summary>
+    <pre id="log"></pre>
+  </details>
+</main>
+
+<script>
+// Comandos que la placa acepta por Serial (módulo Bluetooth).
+// Duración aproximada del motor según el firmware (ms) + margen.
+const COMPARTMENTS = [
+  { id: 1, open: { cmd: 'A', ms: 10600 }, close: { cmd: 'B', ms: 12000 } },
+  { id: 2, open: { cmd: 'C', ms: 9900 },  close: { cmd: 'D', ms: 10600 } },
+];
+
+// Servicios BLE-UART más comunes: HM-10/HM-19/AT-09 (FFE0), Nordic UART, genéricos FFF0.
+const UART_SERVICES = [0xFFE0, 0xFFF0, '6e400001-b5a3-f393-e0a9-e50e24dcca9e'];
+const PREFERRED_WRITE = ['0000ffe1', '0000fff2', '6e400002'];
+const PREFERRED_NOTIFY = ['0000ffe1', '0000fff1', '6e400003'];
+
+let device = null, txChar = null, busy = false;
+const $ = id => document.getElementById(id);
+
+function log(msg) {
+  const el = $('log');
+  el.textContent = `[${new Date().toLocaleTimeString()}] ${msg}\n` + el.textContent;
+}
+
+function loadStates() {
+  try { return JSON.parse(localStorage.getItem('estados')) || {}; } catch { return {}; }
+}
+function saveState(id, value) {
+  const s = loadStates(); s[id] = value;
+  try { localStorage.setItem('estados', JSON.stringify(s)); } catch {}
+}
+
+function render() {
+  const states = loadStates();
+  $('cards').innerHTML = COMPARTMENTS.map(c => `
+    <section class="card">
+      <div class="card-head">
+        <h2>Compartimiento ${c.id}</h2>
+        <span class="state" id="st${c.id}">${states[c.id] ? 'Último: ' + states[c.id] : 'Estado desconocido'}</span>
+      </div>
+      <div class="row">
+        <button class="open" data-id="${c.id}" data-action="open">Abrir</button>
+        <button class="close" data-id="${c.id}" data-action="close">Cerrar</button>
+      </div>
+      <div class="busy" id="busy${c.id}"></div>
+    </section>`).join('');
+  document.querySelectorAll('[data-action]').forEach(b => b.onclick = onAction);
+  updateButtons();
+}
+
+function updateButtons() {
+  const ready = !!txChar && !busy;
+  document.querySelectorAll('[data-action]').forEach(b => b.disabled = !ready);
+  $('dot').classList.toggle('on', !!txChar);
+  $('statusText').textContent = txChar ? `Conectado: ${device.name || 'módulo BLE'}` : 'Desconectado';
+  $('connectBtn').textContent = txChar ? 'Desconectar' : 'Conectar';
+}
+
+async function connect() {
+  device = await navigator.bluetooth.requestDevice({
+    acceptAllDevices: true,
+    optionalServices: UART_SERVICES,
+  });
+  device.addEventListener('gattserverdisconnected', () => {
+    txChar = null; busy = false; updateButtons(); log('Desconectado');
+  });
+  log(`Conectando a ${device.name || device.id}…`);
+  const server = await device.gatt.connect();
+
+  const services = await server.getPrimaryServices();
+  const chars = [];
+  for (const s of services) {
+    try { chars.push(...await s.getCharacteristics()); } catch {}
+  }
+  const pick = (prefs, test) =>
+    chars.find(ch => prefs.some(p => ch.uuid.startsWith(p)) && test(ch)) || chars.find(test);
+
+  txChar = pick(PREFERRED_WRITE, ch => ch.properties.write || ch.properties.writeWithoutResponse);
+  if (!txChar) throw new Error('No se encontró una característica para escribir.');
+
+  const rx = pick(PREFERRED_NOTIFY, ch => ch.properties.notify);
+  if (rx) {
+    await rx.startNotifications();
+    rx.addEventListener('characteristicvaluechanged', e => {
+      log('Placa: ' + new TextDecoder().decode(e.target.value).trim());
+    });
+  }
+  log(`Listo (escritura en ${txChar.uuid.slice(0, 8)})`);
+  updateButtons();
+}
+
+async function send(text) {
+  const data = new TextEncoder().encode(text);
+  if (txChar.properties.writeWithoutResponse && txChar.writeValueWithoutResponse) {
+    await txChar.writeValueWithoutResponse(data);
+  } else {
+    await txChar.writeValue(data);
+  }
+}
+
+async function onAction(e) {
+  const id = +e.currentTarget.dataset.id;
+  const action = e.currentTarget.dataset.action;
+  const comp = COMPARTMENTS.find(c => c.id === id);
+  const { cmd, ms } = comp[action];
+  const label = action === 'open' ? 'Abierto' : 'Cerrado';
+  try {
+    busy = true; updateButtons();
+    await send(cmd);
+    log(`Enviado "${cmd}" → compartimiento ${id}`);
+    // La placa queda bloqueada mientras el motor gira; esperamos a que termine.
+    const end = Date.now() + ms + 1000;
+    const busyEl = $('busy' + id);
+    await new Promise(resolve => {
+      const t = setInterval(() => {
+        const left = Math.ceil((end - Date.now()) / 1000);
+        busyEl.textContent = left > 0 ? `${action === 'open' ? 'Abriendo' : 'Cerrando'}… ${left}s` : '';
+        if (left <= 0) { clearInterval(t); resolve(); }
+      }, 250);
+    });
+    saveState(id, label);
+    $('st' + id).textContent = 'Último: ' + label;
+  } catch (err) {
+    log('Error: ' + err.message);
+    alert('No se pudo enviar el comando: ' + err.message);
+  } finally {
+    busy = false; updateButtons();
+  }
+}
+
+$('connectBtn').onclick = async () => {
+  if (txChar && device?.gatt.connected) { device.gatt.disconnect(); return; }
+  try { await connect(); }
+  catch (err) { log('Error: ' + err.message); updateButtons(); }
+};
+
+if (!navigator.bluetooth) {
+  $('noBle').style.display = 'block';
+  $('connectBtn').disabled = true;
+}
+render();
+</script>
+</body>
+</html>
