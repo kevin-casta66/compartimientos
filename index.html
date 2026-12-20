@@ -133,11 +133,11 @@ const UART_SERVICES = [0xFFE0, 0xFFF0, '6e400001-b5a3-f393-e0a9-e50e24dcca9e'];
 const PREFERRED_WRITE = ['0000ffe1', '0000fff2', '6e400002'];
 const PREFERRED_NOTIFY = ['0000ffe1', '0000fff1', '6e400003'];
 
+const $ = id => document.getElementById(id);
+const clone = o => JSON.parse(JSON.stringify(o));
 let device = null, txChar = null, busy = false;
 let config = loadConfig();
 let draft = null;
-const $ = id => document.getElementById(id);
-const clone = o => JSON.parse(JSON.stringify(o));
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 /* ---------- Almacenamiento ---------- */
