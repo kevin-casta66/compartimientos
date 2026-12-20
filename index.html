@@ -9,9 +9,11 @@
   :root {
     --bg: #f4f5f7; --card: #ffffff; --text: #16181d; --muted: #6b7280;
     --open: #16a34a; --close: #dc2626; --accent: #2563eb; --border: #e5e7eb;
+    --field: #f9fafb; --warn-bg: #fef3c7; --warn-text: #78350f;
   }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #0f1115; --card: #1a1d24; --text: #f2f3f5; --muted: #9aa1ad; --border: #2a2f3a; }
+    :root { --bg: #0f1115; --card: #1a1d24; --text: #f2f3f5; --muted: #9aa1ad; --border: #2a2f3a;
+            --field: #12151b; --warn-bg: #3b2f0b; --warn-text: #fde68a; }
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   body {
@@ -20,7 +22,8 @@
     padding: max(16px, env(safe-area-inset-top)) 16px 32px;
   }
   main { max-width: 480px; margin: 0 auto; }
-  h1 { font-size: 22px; margin: 4px 0 16px; }
+  header { display: flex; justify-content: space-between; align-items: center; margin: 4px 0 16px; }
+  h1 { font-size: 22px; margin: 0; }
   .status { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
   .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--close); flex: none; }
   .dot.on { background: var(--open); }
@@ -31,53 +34,99 @@
   }
   button:active { transform: scale(.98); }
   button:disabled { opacity: .4; cursor: default; }
-  #connectBtn { background: var(--accent); padding: 10px 16px; font-size: 15px; }
+  .small { padding: 10px 16px; font-size: 15px; background: var(--accent); }
+  .ghost { background: transparent; color: var(--accent); border: 1px solid var(--border); padding: 10px 14px; font-size: 15px; }
+  .danger-ghost { background: transparent; color: var(--close); border: 1px solid var(--border); padding: 8px 12px; font-size: 14px; }
   .card {
     background: var(--card); border: 1px solid var(--border); border-radius: 18px;
     padding: 16px; margin-bottom: 14px;
   }
-  .card-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 12px; }
+  .card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 12px; }
   .card-head h2 { font-size: 18px; margin: 0; }
-  .state { font-size: 14px; color: var(--muted); }
+  .state { font-size: 14px; color: var(--muted); text-align: right; }
   .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .open { background: var(--open); font-size: 18px; }
   .close { background: var(--close); font-size: 18px; }
   .busy { margin-top: 10px; font-size: 14px; color: var(--muted); min-height: 1.2em; }
-  details { margin-top: 18px; color: var(--muted); font-size: 13px; }
+  details.log { margin-top: 18px; color: var(--muted); font-size: 13px; }
   pre { white-space: pre-wrap; word-break: break-word; max-height: 180px; overflow: auto; margin: 8px 0 0; }
-  .warn { background: #fef3c7; color: #78350f; border-radius: 12px; padding: 12px; font-size: 14px; margin-bottom: 14px; display: none; }
+  .warn { background: var(--warn-bg); color: var(--warn-text); border-radius: 12px; padding: 12px; font-size: 14px; margin-bottom: 14px; }
+  .hidden { display: none !important; }
+  .empty { text-align: center; color: var(--muted); padding: 24px 8px; }
+
+  /* Configuración */
+  .cfg-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+  input {
+    width: 100%; font: inherit; font-size: 16px; color: var(--text); background: var(--field);
+    border: 1px solid var(--border); border-radius: 10px; padding: 10px;
+  }
+  input.letter { text-transform: uppercase; text-align: center; font-weight: 700; }
+  .field { margin-bottom: 10px; }
+  .full { grid-column: 1 / -1; }
+  .note { font-size: 13px; color: var(--muted); margin: 4px 0 0; }
+  .bad { color: var(--close); font-size: 13px; margin-top: 6px; }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+  .actions button { flex: 1; }
 </style>
 </head>
 <body>
 <main>
-  <h1>Compartimientos</h1>
+  <header>
+    <h1 id="title">Compartimientos</h1>
+    <button class="ghost" id="cfgBtn">Configurar</button>
+  </header>
 
-  <div class="warn" id="noBle">
+  <div class="warn hidden" id="noBle">
     Este navegador no soporta Bluetooth. En iPhone abre esta página con la app <b>Bluefy</b> (App Store).
     En Android/PC usa Chrome.
   </div>
 
-  <div class="status">
-    <span class="dot" id="dot"></span>
-    <span id="statusText">Desconectado</span>
-    <button id="connectBtn">Conectar</button>
-  </div>
+  <!-- Vista de control -->
+  <section id="controlView">
+    <div class="status">
+      <span class="dot" id="dot"></span>
+      <span id="statusText">Desconectado</span>
+      <button class="small" id="connectBtn">Conectar</button>
+    </div>
+    <div id="cards"></div>
+    <details class="log">
+      <summary>Registro</summary>
+      <pre id="log"></pre>
+    </details>
+  </section>
 
-  <div id="cards"></div>
-
-  <details>
-    <summary>Registro</summary>
-    <pre id="log"></pre>
-  </details>
+  <!-- Vista de configuración -->
+  <section id="configView" class="hidden">
+    <div class="warn">
+      La placa solo reconoce las letras <b>A</b>, <b>B</b>, <b>C</b> y <b>D</b>. El tiempo que gira cada motor
+      está fijo en la placa: el tiempo que pongas aquí solo controla cuánto espera la app (cuenta atrás)
+      antes de dejarte enviar otro comando.
+    </div>
+    <div id="cfgList"></div>
+    <div class="actions">
+      <button class="ghost" id="addBtn">+ Añadir compartimiento</button>
+    </div>
+    <div class="actions">
+      <button class="small" id="saveBtn">Guardar</button>
+      <button class="ghost" id="cancelBtn">Cancelar</button>
+    </div>
+    <div class="actions">
+      <button class="danger-ghost" id="resetBtn">Restablecer valores de la placa</button>
+    </div>
+  </section>
 </main>
 
 <script>
-// Comandos que la placa acepta por Serial (módulo Bluetooth).
-// Duración aproximada del motor según el firmware (ms) + margen.
-const COMPARTMENTS = [
-  { id: 1, open: { cmd: 'A', ms: 10600 }, close: { cmd: 'B', ms: 12000 } },
-  { id: 2, open: { cmd: 'C', ms: 9900 },  close: { cmd: 'D', ms: 10600 } },
+// Letras que entiende el firmware actual (Serial en loop()).
+const KNOWN_LETTERS = { A: 'Abre comp. 1', B: 'Cierra comp. 1', C: 'Abre comp. 2', D: 'Cierra comp. 2' };
+
+// Valores tomados del firmware actual.
+const DEFAULT_CONFIG = [
+  { name: 'Compartimiento 1', openCmd: 'A', openSec: 10.6, closeCmd: 'B', closeSec: 12 },
+  { name: 'Compartimiento 2', openCmd: 'C', openSec: 9.9,  closeCmd: 'D', closeSec: 10.6 },
 ];
+const MARGIN_MS = 1000; // margen extra tras el giro del motor
 
 // Servicios BLE-UART más comunes: HM-10/HM-19/AT-09 (FFE0), Nordic UART, genéricos FFF0.
 const UART_SERVICES = [0xFFE0, 0xFFF0, '6e400001-b5a3-f393-e0a9-e50e24dcca9e'];
@@ -85,35 +134,57 @@ const PREFERRED_WRITE = ['0000ffe1', '0000fff2', '6e400002'];
 const PREFERRED_NOTIFY = ['0000ffe1', '0000fff1', '6e400003'];
 
 let device = null, txChar = null, busy = false;
+let config = loadConfig();
+let draft = null;
 const $ = id => document.getElementById(id);
+const clone = o => JSON.parse(JSON.stringify(o));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/* ---------- Almacenamiento ---------- */
+function readLS(key, fallback) {
+  try { const v = JSON.parse(localStorage.getItem(key)); return v ?? fallback; } catch { return fallback; }
+}
+function writeLS(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch {}
+}
+function loadConfig() {
+  const c = readLS('config', null);
+  return Array.isArray(c) && c.length >= 0 && c.every(x => x && x.name !== undefined)
+    ? c : clone(DEFAULT_CONFIG);
+}
+function loadStates() { return readLS('estados2', {}); }
+function saveState(index, value) {
+  const s = loadStates(); s[stateKey(config[index])] = value; writeLS('estados2', s);
+}
+const stateKey = c => `${c.openCmd}${c.closeCmd}`;
 
 function log(msg) {
   const el = $('log');
   el.textContent = `[${new Date().toLocaleTimeString()}] ${msg}\n` + el.textContent;
 }
 
-function loadStates() {
-  try { return JSON.parse(localStorage.getItem('estados')) || {}; } catch { return {}; }
-}
-function saveState(id, value) {
-  const s = loadStates(); s[id] = value;
-  try { localStorage.setItem('estados', JSON.stringify(s)); } catch {}
-}
-
-function render() {
+/* ---------- Vista de control ---------- */
+function renderControl() {
   const states = loadStates();
-  $('cards').innerHTML = COMPARTMENTS.map(c => `
+  if (!config.length) {
+    $('cards').innerHTML = `<div class="card empty">No hay compartimientos. Toca <b>Configurar</b> para añadir uno.</div>`;
+    return;
+  }
+  $('cards').innerHTML = config.map((c, i) => {
+    const st = states[stateKey(c)];
+    return `
     <section class="card">
       <div class="card-head">
-        <h2>Compartimiento ${c.id}</h2>
-        <span class="state" id="st${c.id}">${states[c.id] ? 'Último: ' + states[c.id] : 'Estado desconocido'}</span>
+        <h2>${esc(c.name || 'Sin nombre')}</h2>
+        <span class="state" id="st${i}">${st ? 'Último: ' + esc(st) : 'Estado desconocido'}</span>
       </div>
       <div class="row">
-        <button class="open" data-id="${c.id}" data-action="open">Abrir</button>
-        <button class="close" data-id="${c.id}" data-action="close">Cerrar</button>
+        <button class="open" data-i="${i}" data-action="open">Abrir</button>
+        <button class="close" data-i="${i}" data-action="close">Cerrar</button>
       </div>
-      <div class="busy" id="busy${c.id}"></div>
-    </section>`).join('');
+      <div class="busy" id="busy${i}"></div>
+    </section>`;
+  }).join('');
   document.querySelectorAll('[data-action]').forEach(b => b.onclick = onAction);
   updateButtons();
 }
@@ -124,15 +195,125 @@ function updateButtons() {
   $('dot').classList.toggle('on', !!txChar);
   $('statusText').textContent = txChar ? `Conectado: ${device.name || 'módulo BLE'}` : 'Desconectado';
   $('connectBtn').textContent = txChar ? 'Desconectar' : 'Conectar';
+  $('cfgBtn').disabled = busy;
 }
 
+/* ---------- Vista de configuración ---------- */
+function openConfig() {
+  draft = clone(config);
+  renderConfig();
+  $('controlView').classList.add('hidden');
+  $('configView').classList.remove('hidden');
+  $('cfgBtn').classList.add('hidden');
+  $('title').textContent = 'Configuración';
+}
+function closeConfig() {
+  draft = null;
+  $('configView').classList.add('hidden');
+  $('controlView').classList.remove('hidden');
+  $('cfgBtn').classList.remove('hidden');
+  $('title').textContent = 'Compartimientos';
+  renderControl();
+}
+
+function letterNote(letter) {
+  if (!letter) return '<div class="bad">Falta la letra</div>';
+  return KNOWN_LETTERS[letter]
+    ? `<p class="note">En la placa: ${KNOWN_LETTERS[letter]}</p>`
+    : `<div class="bad">La placa no reconoce “${esc(letter)}”: no hará nada</div>`;
+}
+
+function renderConfig() {
+  $('cfgList').innerHTML = draft.length ? draft.map((c, i) => `
+    <section class="card">
+      <div class="cfg-grid">
+        <div class="field full">
+          <label for="name${i}">Nombre</label>
+          <input id="name${i}" data-i="${i}" data-k="name" value="${esc(c.name)}" maxlength="40">
+        </div>
+        <div class="field">
+          <label for="oc${i}">Letra para ABRIR</label>
+          <input class="letter" id="oc${i}" data-i="${i}" data-k="openCmd" value="${esc(c.openCmd)}" maxlength="1" autocapitalize="characters">
+          <div id="ocn${i}">${letterNote(c.openCmd)}</div>
+        </div>
+        <div class="field">
+          <label for="cc${i}">Letra para CERRAR</label>
+          <input class="letter" id="cc${i}" data-i="${i}" data-k="closeCmd" value="${esc(c.closeCmd)}" maxlength="1" autocapitalize="characters">
+          <div id="ccn${i}">${letterNote(c.closeCmd)}</div>
+        </div>
+        <div class="field">
+          <label for="os${i}">Tiempo abrir (seg)</label>
+          <input id="os${i}" data-i="${i}" data-k="openSec" type="number" inputmode="decimal" min="0" max="120" step="0.1" value="${c.openSec}">
+        </div>
+        <div class="field">
+          <label for="cs${i}">Tiempo cerrar (seg)</label>
+          <input id="cs${i}" data-i="${i}" data-k="closeSec" type="number" inputmode="decimal" min="0" max="120" step="0.1" value="${c.closeSec}">
+        </div>
+      </div>
+      <div class="actions">
+        <button class="danger-ghost" data-del="${i}">Eliminar</button>
+      </div>
+    </section>`).join('')
+    : `<div class="card empty">Sin compartimientos.</div>`;
+
+  $('cfgList').querySelectorAll('input').forEach(inp => inp.oninput = onCfgInput);
+  $('cfgList').querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
+    const i = +b.dataset.del;
+    if (confirm(`¿Eliminar “${draft[i].name || 'Sin nombre'}”?`)) { draft.splice(i, 1); renderConfig(); }
+  });
+}
+
+function onCfgInput(e) {
+  const inp = e.target, i = +inp.dataset.i, k = inp.dataset.k;
+  if (k === 'openCmd' || k === 'closeCmd') {
+    inp.value = inp.value.toUpperCase().slice(0, 1);
+    draft[i][k] = inp.value;
+    $((k === 'openCmd' ? 'ocn' : 'ccn') + i).innerHTML = letterNote(inp.value);
+  } else if (k === 'openSec' || k === 'closeSec') {
+    draft[i][k] = inp.value === '' ? '' : Number(inp.value);
+  } else {
+    draft[i][k] = inp.value;
+  }
+}
+
+function addCompartment() {
+  const used = new Set(draft.flatMap(c => [c.openCmd, c.closeCmd]));
+  const free = Object.keys(KNOWN_LETTERS).filter(l => !used.has(l));
+  draft.push({
+    name: `Compartimiento ${draft.length + 1}`,
+    openCmd: free[0] || '', openSec: 10,
+    closeCmd: free[1] || '', closeSec: 10,
+  });
+  renderConfig();
+  const last = $('cfgList').lastElementChild;
+  last?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function saveConfig() {
+  for (const [i, c] of draft.entries()) {
+    const n = c.name?.trim() || `Compartimiento ${i + 1}`;
+    if (!c.openCmd || !c.closeCmd) return alert(`${n}: falta asignar una letra.`);
+    for (const k of ['openSec', 'closeSec']) {
+      if (c[k] === '' || !(c[k] >= 0 && c[k] <= 120)) return alert(`${n}: el tiempo debe estar entre 0 y 120 segundos.`);
+    }
+    c.name = n;
+  }
+  const unknown = [...new Set(draft.flatMap(c => [c.openCmd, c.closeCmd]).filter(l => !KNOWN_LETTERS[l]))];
+  if (unknown.length && !confirm(`La placa no reconoce: ${unknown.join(', ')}. Esos botones no harán nada. ¿Guardar de todos modos?`)) return;
+  config = draft;
+  writeLS('config', config);
+  log('Configuración guardada');
+  closeConfig();
+}
+
+/* ---------- Bluetooth ---------- */
 async function connect() {
   device = await navigator.bluetooth.requestDevice({
     acceptAllDevices: true,
     optionalServices: UART_SERVICES,
   });
   device.addEventListener('gattserverdisconnected', () => {
-    txChar = null; busy = false; updateButtons(); log('Desconectado');
+    txChar = null; updateButtons(); log('Desconectado');
   });
   log(`Conectando a ${device.name || device.id}…`);
   const server = await device.gatt.connect();
@@ -169,27 +350,29 @@ async function send(text) {
 }
 
 async function onAction(e) {
-  const id = +e.currentTarget.dataset.id;
+  const i = +e.currentTarget.dataset.i;
   const action = e.currentTarget.dataset.action;
-  const comp = COMPARTMENTS.find(c => c.id === id);
-  const { cmd, ms } = comp[action];
+  const c = config[i];
+  const cmd = action === 'open' ? c.openCmd : c.closeCmd;
+  const ms = (action === 'open' ? c.openSec : c.closeSec) * 1000;
   const label = action === 'open' ? 'Abierto' : 'Cerrado';
   try {
     busy = true; updateButtons();
     await send(cmd);
-    log(`Enviado "${cmd}" → compartimiento ${id}`);
+    log(`Enviado "${cmd}" → ${c.name}`);
     // La placa queda bloqueada mientras el motor gira; esperamos a que termine.
-    const end = Date.now() + ms + 1000;
-    const busyEl = $('busy' + id);
+    const end = Date.now() + ms + MARGIN_MS;
+    const busyEl = $('busy' + i);
     await new Promise(resolve => {
-      const t = setInterval(() => {
+      const tick = () => {
         const left = Math.ceil((end - Date.now()) / 1000);
         busyEl.textContent = left > 0 ? `${action === 'open' ? 'Abriendo' : 'Cerrando'}… ${left}s` : '';
         if (left <= 0) { clearInterval(t); resolve(); }
-      }, 250);
+      };
+      const t = setInterval(tick, 250); tick();
     });
-    saveState(id, label);
-    $('st' + id).textContent = 'Último: ' + label;
+    saveState(i, label);
+    $('st' + i).textContent = 'Último: ' + label;
   } catch (err) {
     log('Error: ' + err.message);
     alert('No se pudo enviar el comando: ' + err.message);
@@ -198,17 +381,27 @@ async function onAction(e) {
   }
 }
 
+/* ---------- Eventos ---------- */
 $('connectBtn').onclick = async () => {
   if (txChar && device?.gatt.connected) { device.gatt.disconnect(); return; }
   try { await connect(); }
   catch (err) { log('Error: ' + err.message); updateButtons(); }
 };
+$('cfgBtn').onclick = openConfig;
+$('addBtn').onclick = addCompartment;
+$('saveBtn').onclick = saveConfig;
+$('cancelBtn').onclick = closeConfig;
+$('resetBtn').onclick = () => {
+  if (confirm('¿Volver a los compartimientos y tiempos que tiene la placa (A/B y C/D)?')) {
+    draft = clone(DEFAULT_CONFIG); renderConfig();
+  }
+};
 
 if (!navigator.bluetooth) {
-  $('noBle').style.display = 'block';
+  $('noBle').classList.remove('hidden');
   $('connectBtn').disabled = true;
 }
-render();
+renderControl();
 </script>
 </body>
 </html>
